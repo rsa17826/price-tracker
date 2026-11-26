@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Unit Price Tracker",
+  "version": "1.0.0",
+  "description": "Captures every product on the page with its price and unit price (per lb / oz / fl oz / ct...), tracks changes between snapshots and charts them. Ships with a Walmart adapter; works on any site.",
+  "permissions": ["storage", "unlimitedStorage", "activeTab", "scripting"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup/popup.html", "default_title": "Unit Price Tracker" },
+  "content_scripts": [
+    {
+      "matches": ["https://*.walmart.com/*"],
+      "js": ["lib/units.js", "lib/adapters.js", "adapters/walmart.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+}
