@@ -1,5 +1,5 @@
 const U = PriceTrackerUnits
-const $ = id => document.getElementById(id)
+const $ = (id) => document.getElementById(id)
 
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag)
@@ -9,11 +9,11 @@ function el(tag, props = {}, ...kids) {
 }
 
 const state = {
-  q: '',
-  sort: (localStorage.sort ??= 'recent'),
-  metric: (localStorage.metric ??= 'price'),
-  site: 'all',
-  dim: 'all',
+  q: "",
+  sort: (localStorage.sort ??= "recent"),
+  metric: (localStorage.metric ??= "price"),
+  site: "all",
+  dim: "all",
   limit: 100,
   open: new Set(),
 }
@@ -22,22 +22,48 @@ let items = []
 // ---------- data ----------
 async function load() {
   const all = await chrome.storage.local.get(null)
-  items = Object.entries(all).filter(([k]) => k.startsWith('item:')).map(([, v]) => v)
-  fillSelect($('site'), 'site', 'All sites', [...new Set(items.map(i => i.site))].sort().map(s => [s, s]))
-  const dims = new Set(items.map(i => i.history.at(-1).unit?.dim).filter(Boolean))
-  fillSelect($('dim'), 'dim', 'Any unit', U.DIM_ORDER.filter(d => dims.has(d)).map(d => [d, `per ${U.baseLabel(d)}`]))
+  items = Object.entries(all)
+    .filter(([k]) => k.startsWith("item:"))
+    .map(([, v]) => v)
+  fillSelect(
+    $("site"),
+    "site",
+    "All sites",
+    [...new Set(items.map((i) => i.site))].sort().map((s) => [s, s]),
+  )
+  const dims = new Set(
+    items.map((i) => i.history.at(-1).unit?.dim).filter(Boolean),
+  )
+  fillSelect(
+    $("dim"),
+    "dim",
+    "Any unit",
+    U.DIM_ORDER.filter((d) => dims.has(d)).map((d) => [
+      d,
+      `per ${U.baseLabel(d)}`,
+    ]),
+  )
   render()
 }
 
 function fillSelect(select, key, allLabel, options) {
-  if (state[key] !== 'all' && !options.some(([v]) => v === state[key])) state[key] = 'all'
-  select.replaceChildren(el('option', { value: 'all', textContent: allLabel }), ...options.map(([value, textContent]) => el('option', { value, textContent })))
+  if (
+    state[key] !== "all" &&
+    !options.some(([v]) => v === state[key])
+  )
+    state[key] = "all"
+  select.replaceChildren(
+    el("option", { value: "all", textContent: allLabel }),
+    ...options.map(([value, textContent]) =>
+      el("option", { value, textContent }),
+    ),
+  )
   select.value = state[key]
 }
 
 let reloadTimer = 0
 chrome.storage.onChanged.addListener((_changes, area) => {
-  if (area !== 'local') return
+  if (area !== "local") return
   clearTimeout(reloadTimer)
   reloadTimer = setTimeout(load, 250)
 })
@@ -48,36 +74,59 @@ function derive(item) {
   const last = h.at(-1)
   const prev = h.length > 1 ? h.at(-2) : null
   return {
-    item, last, prev,
+    item,
+    last,
+    prev,
     priceChange: prev ? U.change(prev.price, last.price) : null,
-    unitChange: prev?.unit && last.unit ? U.change(prev.unit.base, last.unit.base, last.unit.size) : null,
+    unitChange:
+      prev?.unit && last.unit ?
+        U.change(prev.unit.base, last.unit.base, last.unit.size)
+      : null,
   }
 }
 
 // chart series; unit prices are re-expressed in the latest snapshot's unit (e.g. per lb) so the axis is consistent
 function series(item, metric) {
-  if (metric === 'price') return item.history.map(p => ({ t: p.t, v: p.price }))
-  const ref = [...item.history].reverse().find(p => p.unit)
+  if (metric === "price")
+    return item.history.map((p) => ({ t: p.t, v: p.price }))
+  const ref = [...item.history].reverse().find((p) => p.unit)
   if (!ref) return []
-  return item.history.filter(p => p.unit).map(p => ({ t: p.t, v: p.unit.base * ref.unit.size }))
+  return item.history
+    .filter((p) => p.unit)
+    .map((p) => ({ t: p.t, v: p.unit.base * ref.unit.size }))
 }
 
 function formatters(item, metric) {
-  if (metric === 'price') return { fmtV: v => U.money(v, item.cur) }
-  const ref = [...item.history].reverse().find(p => p.unit).unit
-  const suffix = `/${ref.qty === 1 ? '' : U.trim(ref.qty) + ' '}${ref.unit}`
-  return { fmtV: (v, short) => U.unitAmount(v, item.cur) + (short ? '' : suffix) }
+  if (metric === "price") return { fmtV: (v) => U.money(v, item.cur) }
+  const ref = [...item.history].reverse().find((p) => p.unit).unit
+  const suffix = `/${ref.qty === 1 ? "" : U.trim(ref.qty) + " "}${ref.unit}`
+  return {
+    fmtV: (v, short) =>
+      U.unitAmount(v, item.cur) + (short ? "" : suffix),
+  }
 }
 
 function fmtT(t, mode, sameYear) {
   const d = new Date(t)
-  if (mode === 'full') return d.toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-  return d.toLocaleDateString([], sameYear ? { month: 'short', day: 'numeric' } : { year: '2-digit', month: 'short', day: 'numeric' })
+  if (mode === "full")
+    return d.toLocaleString([], {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    })
+  return d.toLocaleDateString(
+    [],
+    sameYear ?
+      { month: "short", day: "numeric" }
+    : { year: "2-digit", month: "short", day: "numeric" },
+  )
 }
 
 function ago(t) {
   const m = Math.round((Date.now() - t) / 60000)
-  if (m < 1) return 'just now'
+  if (m < 1) return "just now"
   if (m < 60) return `${m}m ago`
   if (m < 60 * 24) return `${Math.round(m / 60)}h ago`
   return `${Math.round(m / 1440)}d ago`
@@ -86,20 +135,24 @@ function ago(t) {
 // ---------- filter + sort ----------
 function visible() {
   const terms = state.q.toLowerCase().split(/\s+/).filter(Boolean)
-  return items.filter(item => {
-    if (state.site !== 'all' && item.site !== state.site) return false
-    if (state.dim !== 'all' && item.history.at(-1).unit?.dim !== state.dim) return false
+  return items.filter((item) => {
+    if (state.site !== "all" && item.site !== state.site) return false
+    if (
+      state.dim !== "all" &&
+      item.history.at(-1).unit?.dim !== state.dim
+    )
+      return false
     const hay = `${item.title} ${item.site} ${item.url}`.toLowerCase()
-    return terms.every(t => hay.includes(t))
+    return terms.every((t) => hay.includes(t))
   })
 }
 
 const SORTS = {
   recent: (a, b) => b.item.lastSeen - a.item.lastSeen,
-  'price-asc': (a, b) => a.last.price - b.last.price,
-  'price-desc': (a, b) => b.last.price - a.last.price,
-  'unit-asc': (a, b) => byUnit(a, b, 1),
-  'unit-desc': (a, b) => byUnit(a, b, -1),
+  "price-asc": (a, b) => a.last.price - b.last.price,
+  "price-desc": (a, b) => b.last.price - a.last.price,
+  "unit-asc": (a, b) => byUnit(a, b, 1),
+  "unit-desc": (a, b) => byUnit(a, b, -1),
   drop: (a, b) => byChange(a, b, 1),
   rise: (a, b) => byChange(a, b, -1),
   name: (a, b) => a.item.title.localeCompare(b.item.title),
@@ -108,9 +161,13 @@ const SORTS = {
 // Unit prices are only comparable within a dimension, so group weight / volume / count / … and sort inside each.
 // Items with no unit price always go last.
 function byUnit(a, b, dir) {
-  const ua = a.last.unit, ub = b.last.unit
+  const ua = a.last.unit,
+    ub = b.last.unit
   if (!ua || !ub) return !!ub - !!ua
-  return U.DIM_ORDER.indexOf(ua.dim) - U.DIM_ORDER.indexOf(ub.dim) || dir * (ua.base - ub.base)
+  return (
+    U.DIM_ORDER.indexOf(ua.dim) - U.DIM_ORDER.indexOf(ub.dim) ||
+    dir * (ua.base - ub.base)
+  )
 }
 
 // Items whose price never changed go last for both "drop" and "rise".
@@ -123,178 +180,360 @@ function byChange(a, b, dir) {
 
 // ---------- rendering ----------
 function deltaEl(change, fmtAbs) {
-  if (!change) return el('div', { className: 'delta', textContent: 'first snapshot' })
-  if (change.dir === 0) return el('div', { className: 'delta', textContent: 'no change' })
-  const cls = change.dir < 0 ? 'down' : 'up'
-  return el('div', {
+  if (!change)
+    return el("div", {
+      className: "delta",
+      textContent: "first snapshot",
+    })
+  if (change.dir === 0)
+    return el("div", { className: "delta", textContent: "no change" })
+  const cls = change.dir < 0 ? "down" : "up"
+  return el("div", {
     className: `delta ${cls}`,
-    textContent: `${change.dir < 0 ? '▼' : '▲'} ${fmtAbs(Math.abs(change.diff))} (${Math.abs(change.pct).toFixed(1)}%)`,
+    textContent: `${change.dir < 0 ? "▼" : "▲"} ${fmtAbs(Math.abs(change.diff))} (${Math.abs(change.pct).toFixed(1)}%)`,
   })
 }
 
 function chartFor(item, metric, opts) {
   const pts = series(item, metric)
-  if (!pts.length) return el('div', { className: 'nochart', textContent: 'no unit price' })
-  return PTChart.render(pts, { ...opts, ...formatters(item, metric), fmtT })
+  if (!pts.length)
+    return el("div", {
+      className: "nochart",
+      textContent: "no unit price",
+    })
+  return PTChart.render(pts, {
+    ...opts,
+    ...formatters(item, metric),
+    fmtT,
+  })
 }
 
 function rowEl(d) {
   const { item, last } = d
   const isOpen = state.open.has(item.id)
-  const unitCell = last.unit
-    ? el('div', { className: 'num', title: `seen as ${last.unit.raw}` },
-        el('div', { className: 'v', textContent: U.fmtUnit(last.unit, item.cur) }),
-        d.prev?.unit || !d.prev ? deltaEl(d.unitChange, v => U.unitAmount(v, item.cur)) : el('div', { className: 'delta', textContent: 'new' }))
-    : el('div', { className: 'num' }, el('div', { className: 'v none', textContent: 'no unit price' }))
+  const unitCell =
+    last.unit ?
+      el(
+        "div",
+        { className: "num", title: `seen as ${last.unit.raw}` },
+        el("div", {
+          className: "v",
+          textContent: U.fmtUnit(last.unit, item.cur),
+        }),
+        d.prev?.unit || !d.prev ?
+          deltaEl(d.unitChange, (v) => U.unitAmount(v, item.cur))
+        : el("div", { className: "delta", textContent: "new" }),
+      )
+    : el(
+        "div",
+        { className: "num" },
+        el("div", {
+          className: "v none",
+          textContent: "no unit price",
+        }),
+      )
 
-  const remove = el('button', { className: 'x', title: 'Delete this item', textContent: '✕' })
-  remove.onclick = e => {
+  const remove = el("button", {
+    className: "x",
+    title: "Delete this item",
+    textContent: "✕",
+  })
+  remove.onclick = (e) => {
     e.stopPropagation()
     chrome.storage.local.remove(item.id)
   }
 
-  const main = el('div', { className: 'main' },
-    item.image ? el('img', { className: 'thumb', src: item.image, loading: 'lazy', alt: '' }) : el('div', { className: 'thumb' }),
-    el('div', { className: 'info' },
-      el('a', { className: 'title', href: item.url, target: '_blank', rel: 'noreferrer', title: item.title, textContent: item.title }),
-      el('div', { className: 'meta', textContent: `${item.site} · ${item.history.length} snapshot${item.history.length === 1 ? '' : 's'} · seen ${ago(item.lastSeen)}` })),
-    el('div', { className: 'num' },
-      el('div', { className: 'v', textContent: U.money(last.price, item.cur) }),
-      deltaEl(d.priceChange, v => U.money(v, item.cur))),
+  const main = el(
+    "div",
+    { className: "main" },
+    item.image ?
+      el("img", {
+        className: "thumb",
+        src: item.image,
+        loading: "lazy",
+        alt: "",
+      })
+    : el("div", { className: "thumb" }),
+    el(
+      "div",
+      { className: "info" },
+      el("a", {
+        className: "title",
+        href: item.url,
+        target: "_blank",
+        rel: "noreferrer",
+        title: item.title,
+        textContent: item.title,
+      }),
+      el("div", {
+        className: "meta",
+        textContent: `${item.site} · ${item.history.length} snapshot${item.history.length === 1 ? "" : "s"} · seen ${ago(item.lastSeen)}`,
+      }),
+    ),
+    el(
+      "div",
+      { className: "num" },
+      el("div", {
+        className: "v",
+        textContent: U.money(last.price, item.cur),
+      }),
+      deltaEl(d.priceChange, (v) => U.money(v, item.cur)),
+    ),
     unitCell,
-    el('div', {}, chartFor(item, state.metric, { width: 104, height: 30, detailed: false })),
-    remove)
-  main.onclick = e => {
-    if (e.target.closest('a')) return
+    el(
+      "div",
+      {},
+      chartFor(item, state.metric, {
+        width: 104,
+        height: 30,
+        detailed: false,
+      }),
+    ),
+    remove,
+  )
+  main.onclick = (e) => {
+    if (e.target.closest("a")) return
     if (isOpen) state.open.delete(item.id)
     else state.open.add(item.id)
     render()
   }
 
-  const row = el('div', { className: 'row' + (isOpen ? ' open' : '') }, main)
+  const row = el(
+    "div",
+    { className: "row" + (isOpen ? " open" : "") },
+    main,
+  )
   if (isOpen) row.append(detailEl(item))
   return row
 }
 
 function detailEl(item) {
-  const prices = item.history.map(p => p.price)
-  const detail = el('div', { className: 'detail' },
-    el('h4', { textContent: 'Price' }),
-    chartFor(item, 'price', { width: 624, height: 110, detailed: true }),
-    el('div', { className: 'stats', textContent:
-      `low ${U.money(Math.min(...prices), item.cur)} · high ${U.money(Math.max(...prices), item.cur)} · first seen ${new Date(item.firstSeen).toLocaleDateString()}` }))
-  if (item.history.some(p => p.unit)) {
-    const ref = [...item.history].reverse().find(p => p.unit).unit
+  const prices = item.history.map((p) => p.price)
+  const detail = el(
+    "div",
+    { className: "detail" },
+    el("h4", { textContent: "Price" }),
+    chartFor(item, "price", {
+      width: 624,
+      height: 110,
+      detailed: true,
+    }),
+    el("div", {
+      className: "stats",
+      textContent: `low ${U.money(Math.min(...prices), item.cur)} · high ${U.money(Math.max(...prices), item.cur)} · first seen ${new Date(item.firstSeen).toLocaleDateString()}`,
+    }),
+  )
+  if (item.history.some((p) => p.unit)) {
+    const ref = [...item.history].reverse().find((p) => p.unit).unit
     detail.append(
-      el('h4', { textContent: `Price per ${ref.qty === 1 ? '' : U.trim(ref.qty) + ' '}${ref.unit}` }),
-      chartFor(item, 'unit', { width: 624, height: 110, detailed: true }))
+      el("h4", {
+        textContent: `Price per ${ref.qty === 1 ? "" : U.trim(ref.qty) + " "}${ref.unit}`,
+      }),
+      chartFor(item, "unit", {
+        width: 624,
+        height: 110,
+        detailed: true,
+      }),
+    )
   }
   return detail
 }
 
 function render() {
-  for (const b of document.querySelectorAll('[data-metric]')) b.classList.toggle('on', b.dataset.metric === state.metric)
-  $('sort').value = state.sort
+  for (const b of document.querySelectorAll("[data-metric]"))
+    b.classList.toggle("on", b.dataset.metric === state.metric)
+  $("sort").value = state.sort
 
   const rows = visible().map(derive).sort(SORTS[state.sort])
-  $('count').textContent = rows.length === items.length ? `${items.length} items` : `${rows.length} of ${items.length} items`
+  $("count").textContent =
+    rows.length === items.length ?
+      `${items.length} items`
+    : `${rows.length} of ${items.length} items`
 
-  const list = $('list')
+  const list = $("list")
   if (!items.length) {
-    list.replaceChildren(el('div', { className: 'empty', textContent: 'Nothing captured yet. Browse a walmart.com results page, or open any shop page and press “Scan page”.' }))
+    list.replaceChildren(
+      el("div", {
+        className: "empty",
+        textContent:
+          "Nothing captured yet. Browse a walmart.com results page, or open any shop page and press “Scan page”.",
+      }),
+    )
     return
   }
   if (!rows.length) {
-    list.replaceChildren(el('div', { className: 'empty', textContent: 'No items match.' }))
+    list.replaceChildren(
+      el("div", {
+        className: "empty",
+        textContent: "No items match.",
+      }),
+    )
     return
   }
   const scrollTop = list.scrollTop
   list.replaceChildren(...rows.slice(0, state.limit).map(rowEl))
   if (rows.length > state.limit) {
-    const more = el('button', { textContent: `Show ${Math.min(100, rows.length - state.limit)} more of ${rows.length - state.limit} remaining` })
-    more.onclick = () => { state.limit += 100; render() }
+    const more = el("button", {
+      textContent: `Show ${Math.min(100, rows.length - state.limit)} more of ${rows.length - state.limit} remaining`,
+    })
+    more.onclick = () => {
+      state.limit += 100
+      render()
+    }
     list.append(more)
   }
   list.scrollTop = scrollTop
 }
 
 // ---------- controls ----------
-$('q').oninput = e => { state.q = e.target.value; state.limit = 100; render() }
-$('sort').onchange = e => { state.sort = localStorage.sort = e.target.value; render() }
-$('site').onchange = e => { state.site = e.target.value; render() }
-$('dim').onchange = e => { state.dim = e.target.value; render() }
-for (const b of document.querySelectorAll('[data-metric]')) {
-  b.onclick = () => { state.metric = localStorage.metric = b.dataset.metric; render() }
+$("q").oninput = (e) => {
+  state.q = e.target.value
+  state.limit = 100
+  render()
+}
+$("sort").onchange = (e) => {
+  state.sort = localStorage.sort = e.target.value
+  render()
+}
+$("site").onchange = (e) => {
+  state.site = e.target.value
+  render()
+}
+$("dim").onchange = (e) => {
+  state.dim = e.target.value
+  render()
+}
+for (const b of document.querySelectorAll("[data-metric]")) {
+  b.onclick = () => {
+    state.metric = localStorage.metric = b.dataset.metric
+    render()
+  }
 }
 
 const status = (text, isError = false) => {
-  $('status').textContent = text
-  $('status').classList.toggle('error', isError)
-  $('status').title = text
+  $("status").textContent = text
+  $("status").classList.toggle("error", isError)
+  $("status").title = text
 }
 // Run a click handler; show any error in the footer and still let it reach the console.
-const run = fn => async () => {
-  try { await fn() } catch (err) { status(err.message, true); throw err }
+const run = (fn) => async () => {
+  try {
+    await fn()
+  } catch (err) {
+    status(err.message, true)
+    throw err
+  }
 }
 
 async function activeTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+  const [tab] = await chrome.tabs.query({
+    active: true,
+    currentWindow: true,
+  })
   return tab
 }
 
-$('scan').onclick = run(async () => {
+$("scan").onclick = run(async () => {
   const tab = await activeTab()
-  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: chrome.runtime.getManifest().content_scripts[0].js })
-  const r = await chrome.tabs.sendMessage(tab.id, { type: 'scan' })
-  if (!r.found && !r.errors) status(`No products with a price found on this page (${r.cards} candidate cards, adapter: ${r.adapter}).`, true)
-  else status(`${r.found} products captured via ${r.adapter} adapter` + (r.errors ? `, ${r.errors} failed - see the page console` : ''), r.errors > 0)
+  await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    files: chrome.runtime.getManifest().content_scripts[0].js,
+  })
+  const r = await chrome.tabs.sendMessage(tab.id, { type: "scan" })
+  if (!r.found && !r.errors)
+    status(
+      `No products with a price found on this page (${r.cards} candidate cards, adapter: ${r.adapter}).`,
+      true,
+    )
+  else
+    status(
+      `${r.found} products captured via ${r.adapter} adapter` +
+        (r.errors ?
+          `, ${r.errors} failed - see the page console`
+        : ""),
+      r.errors > 0,
+    )
 })
 
-$('export').onclick = () => {
-  const blob = new Blob([JSON.stringify(items, null, 1)], { type: 'application/json' })
-  const a = el('a', { href: URL.createObjectURL(blob), download: `price-tracker-${new Date().toISOString().slice(0, 10)}.json` })
+$("export").onclick = () => {
+  const blob = new Blob([JSON.stringify(items, null, 1)], {
+    type: "application/json",
+  })
+  const a = el("a", {
+    href: URL.createObjectURL(blob),
+    download: `price-tracker-${new Date().toISOString().slice(0, 10)}.json`,
+  })
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 10000)
 }
 
 // two-click confirm, since a native confirm() dialog can close the popup
 let armTimer = 0
-$('clear').onclick = run(async () => {
-  const b = $('clear')
-  if (!b.classList.contains('armed')) {
-    b.classList.add('armed'); b.textContent = 'Click again to delete everything'
-    armTimer = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Clear all' }, 3000)
+$("clear").onclick = run(async () => {
+  const b = $("clear")
+  if (!b.classList.contains("armed")) {
+    b.classList.add("armed")
+    b.textContent = "Click again to delete everything"
+    armTimer = setTimeout(() => {
+      b.classList.remove("armed")
+      b.textContent = "Clear all"
+    }, 3000)
     return
   }
   clearTimeout(armTimer)
-  b.classList.remove('armed'); b.textContent = 'Clear all'
-  await chrome.storage.local.remove(items.map(i => i.id))
+  b.classList.remove("armed")
+  b.textContent = "Clear all"
+  await chrome.storage.local.remove(items.map((i) => i.id))
 })
 
 // ---------- auto-track (= optional host permission; background.js registers the content script) ----------
-const matchRegex = pattern => new RegExp('^' + pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/^\*:/, 'https?:').replace('//\\*\\.', '//([^/]+\\.)?').replace(/\*/g, '.*') + '$')
+const matchRegex = (pattern) =>
+  new RegExp(
+    "^" +
+      pattern
+        .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+        .replace(/^\*:/, "https?:")
+        .replace("//\\*\\.", "//([^/]+\\.)?")
+        .replace(/\*/g, ".*") +
+      "$",
+  )
 
 async function initTrackButton() {
-  const b = $('track')
+  const b = $("track")
   const tab = await activeTab()
   if (!tab?.url || !/^https?:/.test(tab.url)) {
-    b.textContent = 'Auto-track site'; b.disabled = true; b.title = 'Open a website in the current tab first'
-    $('scan').disabled = true
+    b.textContent = "Auto-track site"
+    b.disabled = true
+    b.title = "Open a website in the current tab first"
+    $("scan").disabled = true
     return
   }
   const url = new URL(tab.url)
   const origin = `${url.protocol}//${url.hostname}/*`
-  if (chrome.runtime.getManifest().content_scripts.some(cs => cs.matches.some(m => matchRegex(m).test(tab.url)))) {
-    b.textContent = `Auto-tracking ${url.hostname} (built in)`; b.disabled = true
+  if (
+    chrome.runtime
+      .getManifest()
+      .content_scripts.some((cs) =>
+        cs.matches.some((m) => matchRegex(m).test(tab.url)),
+      )
+  ) {
+    b.textContent = `Auto-tracking ${url.hostname} (built in)`
+    b.disabled = true
     return
   }
   if (await chrome.permissions.contains({ origins: [origin] })) {
     b.textContent = `Stop auto-tracking ${url.hostname}`
-    b.onclick = run(async () => { await chrome.permissions.remove({ origins: [origin] }); await initTrackButton() })
+    b.onclick = run(async () => {
+      await chrome.permissions.remove({ origins: [origin] })
+      await initTrackButton()
+    })
   } else {
     b.textContent = `Auto-track ${url.hostname}`
     // The permission prompt may close this popup; background.js finishes the job when it is granted.
-    b.onclick = run(async () => { await chrome.permissions.request({ origins: [origin] }); await initTrackButton() })
+    b.onclick = run(async () => {
+      await chrome.permissions.request({ origins: [origin] })
+      await initTrackButton()
+    })
   }
 }
 

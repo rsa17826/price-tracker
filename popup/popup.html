@@ -1,40 +1,55 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <title>Unit Price Tracker</title>
-  <link rel="stylesheet" href="popup.css">
-</head>
-<body>
-  <header>
-    <input id="q" type="search" placeholder="Search items…" autocomplete="off" autofocus>
-    <select id="sort" title="Sort">
-      <option value="recent">Recently seen</option>
-      <option value="price-asc">Price ↑</option>
-      <option value="price-desc">Price ↓</option>
-      <option value="unit-asc">Unit price ↑</option>
-      <option value="unit-desc">Unit price ↓</option>
-      <option value="drop">Biggest drop</option>
-      <option value="rise">Biggest rise</option>
-      <option value="name">Name A–Z</option>
-    </select>
-    <select id="site" title="Site"></select>
-    <select id="dim" title="Only compare items measured the same way"></select>
-    <div class="seg" title="What the small charts plot">
-      <button id="m-price" data-metric="price">Price</button><button id="m-unit" data-metric="unit">Per unit</button>
-    </div>
-  </header>
-  <div id="count"></div>
-  <main id="list"></main>
-  <footer>
-    <span id="status"></span>
-    <button id="scan" title="Capture every product on the current tab">Scan page</button>
-    <button id="track"></button>
-    <button id="export">Export</button>
-    <button id="clear" class="danger">Clear all</button>
-  </footer>
-  <script src="../lib/units.js"></script>
-  <script src="chart.js"></script>
-  <script src="popup.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <title>Unit Price Tracker</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <input
+        id="q"
+        type="search"
+        placeholder="Search items…"
+        autocomplete="off"
+        autofocus
+      />
+      <select id="sort" title="Sort">
+        <option value="recent">Recently seen</option>
+        <option value="price-asc">Price ↑</option>
+        <option value="price-desc">Price ↓</option>
+        <option value="unit-asc">Unit price ↑</option>
+        <option value="unit-desc">Unit price ↓</option>
+        <option value="drop">Biggest drop</option>
+        <option value="rise">Biggest rise</option>
+        <option value="name">Name A-Z</option>
+      </select>
+      <select id="site" title="Site"></select>
+      <select
+        id="dim"
+        title="Only compare items measured the same way"
+      ></select>
+      <div class="seg" title="What the small charts plot">
+        <button id="m-price" data-metric="price">Price</button
+        ><button id="m-unit" data-metric="unit">Per unit</button>
+      </div>
+    </header>
+    <div id="count"></div>
+    <main id="list"></main>
+    <footer>
+      <span id="status"></span>
+      <button
+        id="scan"
+        title="Capture every product on the current tab"
+      >
+        Scan page
+      </button>
+      <button id="track"></button>
+      <button id="export">Export</button>
+      <button id="clear" class="danger">Clear all</button>
+    </footer>
+    <script src="../lib/units.js"></script>
+    <script src="chart.js"></script>
+    <script src="popup.js"></script>
+  </body>
 </html>
