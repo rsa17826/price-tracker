@@ -17,6 +17,16 @@
   },
   "content_scripts": [
     {
+      "matches": ["https://*.newegg.com/*"],
+      "js": [
+        "lib/units.js",
+        "lib/adapters.js",
+        "adapters/newegg.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
       "matches": ["https://*.walmart.com/*"],
       "js": [
         "lib/units.js",
