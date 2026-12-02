@@ -58,9 +58,22 @@ Full control (see `adapters/walmart.js`): `register({ id, name, matches(host), c
 (out of stock), and throws on markup it doesn't understand (logged to the page console, counted in the badge).
 Helpers: `textOf` (visible, non-struck text), `splitUnit`, `cardsFromLinks`, `pickTitle`, `imageOf`, `canonicalUrl`.
 
+## Export / import
+
+**Export** downloads everything as JSON. **Import** merges such a file into the data already saved (e.g. to combine two
+browsers or restore a backup):
+
+- items are matched by site + product id; snapshots are unioned and sorted by time, and a snapshot with the same
+  timestamp is the same snapshot, so importing a file twice changes nothing
+- title / link / image come from whichever copy was seen most recently
+- the whole file is validated first; if anything is malformed the error names the item and field and nothing is imported
+- big files go to the background worker in chunks with a live "N / total items" count (a 30 MB file takes ~20 s, almost all of it
+  Chrome writing to storage); if it stops part-way, what was imported is kept and importing the file again finishes the rest
+- the footer reports how many items were new, merged or already up to date
+
 ## Tests
 
-`node --test test/units.test.js`
+`node --test test/units.test.js test/merge.test.js`
 
 ## Data
 

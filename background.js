@@ -5,6 +5,8 @@
 //   { id, site, key, title, url, image, cur, firstSeen, lastSeen,
 //     history: [{ t, price, unit: {amount, qty, unit, dim, size, base, raw} | null }] }
 
+importScripts("lib/merge.js")
+
 const SNAPSHOT_INTERVAL_MS = 60 * 60 * 1000 // unchanged prices add a point at most this often
 const MAX_POINTS = 2000
 const CONTENT_FILES =
@@ -65,6 +67,59 @@ async function recordSnapshot({ site, products }) {
 
   await chrome.storage.local.set(updates)
 }
+
+// Merge an exported file into storage. Validates everything first, so a bad file changes nothing.
+async function importItems(data) {
+  PriceTrackerMerge.validateExport(data)
+  const existing = await chrome.storage.local.get(
+    data.map((i) => i.id),
+  )
+  const updates = {}
+  const result = { added: 0, merged: 0, unchanged: 0, newPoints: 0 }
+  for (const incoming of data) {
+    const current = existing[incoming.id]
+    if (!current) {
+      updates[incoming.id] = PriceTrackerMerge.mergeItem(
+        incoming,
+        incoming,
+        MAX_POINTS,
+      ) // sorts + dedupes + caps
+      result.added++
+      result.newPoints += updates[incoming.id].history.length
+      continue
+    }
+    const merged = PriceTrackerMerge.mergeItem(
+      current,
+      incoming,
+      MAX_POINTS,
+    )
+    const gained = merged.history.length - current.history.length
+    if (
+      gained === 0 &&
+      merged.lastSeen === current.lastSeen &&
+      merged.firstSeen === current.firstSeen
+    ) {
+      result.unchanged++
+      continue
+    }
+    updates[incoming.id] = merged
+    result.merged++
+    result.newPoints += gained
+  }
+  await chrome.storage.local.set(updates)
+  return result
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg.type !== "import") return
+  const job = queue.then(() => importItems(msg.items))
+  queue = job.catch(() => {}) // a failed import must not wedge the snapshot queue
+  job.then(
+    (result) => sendResponse({ ok: true, ...result }),
+    (err) => sendResponse({ ok: false, error: err.message }),
+  )
+  return true // response is async
+})
 
 function setBadge(tabId, found, errors) {
   chrome.action.setBadgeBackgroundColor({

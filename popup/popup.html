@@ -46,9 +46,22 @@
       </button>
       <button id="track"></button>
       <button id="export">Export</button>
+      <button
+        id="import"
+        title="Merge a file written by Export into the saved data"
+      >
+        Import
+      </button>
+      <input
+        id="import-file"
+        type="file"
+        accept=".json,application/json"
+        hidden
+      />
       <button id="clear" class="danger">Clear all</button>
     </footer>
     <script src="../lib/units.js"></script>
+    <script src="../lib/merge.js"></script>
     <script src="chart.js"></script>
     <script src="popup.js"></script>
   </body>

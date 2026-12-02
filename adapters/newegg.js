@@ -6,7 +6,8 @@
 
   const LINKS = ":is(.goods-info, .item-container)"
   const TITLE = ":is(.item-title, .goods-title)"
-  const PRICE = ":is(.goods-price-current, .price-current, .item-price-current)"
+  const PRICE =
+    ":is(.goods-price-current, .price-current, .item-price-current)"
 
   // The real product URL behind a tile link, or null if the link isn't a product.
   function productUrl(a) {

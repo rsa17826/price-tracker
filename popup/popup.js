@@ -18,6 +18,7 @@ const state = {
   open: new Set(),
 }
 let items = []
+let importing = false
 
 // ---------- data ----------
 async function load() {
@@ -63,7 +64,7 @@ function fillSelect(select, key, allLabel, options) {
 
 let reloadTimer = 0
 chrome.storage.onChanged.addListener((_changes, area) => {
-  if (area !== "local") return
+  if (area !== "local" || importing) return
   clearTimeout(reloadTimer)
   reloadTimer = setTimeout(load, 250)
 })
@@ -466,6 +467,88 @@ $("export").onclick = () => {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 10000)
 }
+
+// Chrome closes a toolbar popup as soon as a file picker opens, killing the import before it runs.
+// So the picker is only opened from a full tab (popup.html?tab); in the popup, Import opens that tab.
+const inTab = new URLSearchParams(location.search).has("tab")
+if (inTab) document.documentElement.classList.add("tab")
+$("import").onclick = run(async () => {
+  if (inTab) return $("import-file").click()
+  await chrome.tabs.create({
+    url: chrome.runtime.getURL("popup/popup.html?tab&import"),
+  })
+  window.close()
+})
+if (inTab && new URLSearchParams(location.search).has("import"))
+  status("Click Import to choose the file to merge.")
+// A message to the background worker can't exceed 64 MB and a big storage write takes many seconds,
+// so the file goes over in chunks of about this many snapshots, with progress shown after each one.
+const IMPORT_CHUNK_POINTS = 20000
+const IMPORT_CHUNK_ITEMS = 300
+
+function* importChunks(data) {
+  let chunk = [],
+    points = 0
+  for (const item of data) {
+    chunk.push(item)
+    points += item.history.length
+    if (
+      points >= IMPORT_CHUNK_POINTS ||
+      chunk.length >= IMPORT_CHUNK_ITEMS
+    ) {
+      yield chunk
+      chunk = []
+      points = 0
+    }
+  }
+  if (chunk.length) yield chunk
+}
+
+$("import-file").onchange = run(async () => {
+  const input = $("import-file")
+  const file = input.files[0]
+  input.value = "" // so picking the same file again still fires change
+  status(`Reading ${file.name}…`)
+  let data
+  try {
+    data = JSON.parse(await file.text())
+  } catch (err) {
+    throw new Error(`${file.name} is not valid JSON: ${err.message}`)
+  }
+  // whole file is checked here first, so a bad file changes nothing
+  try {
+    PriceTrackerMerge.validateExport(data)
+  } catch (err) {
+    throw new Error(`Import failed, nothing changed - ${err.message}`)
+  }
+
+  const total = { added: 0, merged: 0, unchanged: 0, newPoints: 0 }
+  let done = 0
+  importing = true // the list isn't reloaded per chunk (that re-reads the whole store); it is once at the end
+  try {
+    for (const chunk of importChunks(data)) {
+      status(
+        `Importing ${file.name}: ${done} / ${data.length} items…`,
+      )
+      const r = await chrome.runtime.sendMessage({
+        type: "import",
+        items: chunk,
+      })
+      if (!r.ok)
+        throw new Error(
+          `Import stopped after ${done} of ${data.length} items (those are saved; import the file again to finish) - ${r.error}`,
+        )
+      for (const k of Object.keys(total)) total[k] += r[k]
+      done += chunk.length
+    }
+  } finally {
+    importing = false
+    await load()
+  }
+  status(
+    `Imported ${file.name}: ${total.added} new, ${total.merged} merged (+${total.newPoints} snapshots), ${total.unchanged} already up to date`,
+  )
+})
 
 // two-click confirm, since a native confirm() dialog can close the popup
 let armTimer = 0
