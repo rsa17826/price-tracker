@@ -18,8 +18,6 @@
         <option value="recent">Recently seen</option>
         <option value="price-asc">Price ↑</option>
         <option value="price-desc">Price ↓</option>
-        <option value="unit-asc">Unit price ↑</option>
-        <option value="unit-desc">Unit price ↓</option>
         <option value="drop">Biggest drop</option>
         <option value="rise">Biggest rise</option>
         <option value="name">Name A-Z</option>
@@ -29,12 +27,13 @@
         id="dim"
         title="Only compare items measured the same way"
       ></select>
-      <div class="seg" title="What the small charts plot">
-        <button id="m-price" data-metric="price">Price</button
+      <div class="seg" title="Used by the Price sort and the small charts">
+        <button id="m-price" data-metric="price">Total</button
         ><button id="m-unit" data-metric="unit">Per unit</button>
       </div>
     </header>
     <div id="count"></div>
+    <div id="markbar" hidden></div>
     <main id="list"></main>
     <footer>
       <span id="status"></span>

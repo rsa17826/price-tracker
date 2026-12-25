@@ -133,3 +133,66 @@ test("formatting and change", () => {
   close(c.pct, -10)
   assert.equal(U.change(4.98, 4.98).dir, 0)
 })
+
+test("package size from a title", () => {
+  const cases = [
+    ["Great Value Juice 8 fl oz", 8, "volume"],
+    ["Flour 5 lb", 80, "weight"],
+    ["Ground Beef 1 lb 4 oz", 20, "weight"],
+    ["Cheese 1/2 lb", 8, "weight"],
+  ]
+  for (const [title, total, dim] of cases) {
+    const s = U.parseTitleSize(title)
+    assert.ok(s, `no size for "${title}"`)
+    close(s.total, total, title)
+    assert.equal(s.dim, dim, title)
+  }
+  for (const t of ["Samsung 990 M.2 SSD 2TB", "5G Router 2.5G LAN", "Shelf holds up to 300 lbs", "USB Hub"])
+    assert.equal(U.parseTitleSize(t), null, t)
+})
+
+test("titles with a quantifier are not used", () => {
+  for (const t of [
+    "Juice 6 Pack 8 oz",
+    "Juice, 8 fl oz, 6-Pack",
+    "Soda 12 x 12 fl oz",
+    "Water 24/16.9 fl oz",
+    "Soda 6/12 fl oz Cans, 6 ct",
+    "Water 6/16.9 fl oz",
+    "Soda 6/12 fl oz",
+    "Batteries Pack of 12",
+    "Paper Towels 6 Rolls 300 sq ft",
+    "Trash Bags, 13 Gallon, 80 Count",
+    "Snack Twin Pack 10 oz",
+  ])
+    assert.equal(U.parseTitleSize(t), null, t)
+})
+
+test("title units are a flagged fallback", () => {
+  const size = U.parseTitleSize("Juice 48 oz")
+  const made = U.resolveUnit(size, 4.8, null)
+  close(made.base, 0.1)
+  assert.equal(made.fromTitle, true)
+  const page = U.parseUnitPrice("60¢/oz")
+  assert.equal(U.resolveUnit(size, 4.8, page), page)
+})
+
+test("bare numbers are not unit prices", () => {
+  assert.equal(U.parseUnitPrice("6/8 oz"), null)
+})
+
+test("a value that rounds to the old one keeps the old one", () => {
+  const run = (a, b) => {
+    const h = U.resolveHistory("Thing", [
+      { t: 1, price: 1, unit: U.parseUnitPrice(a) },
+      { t: 2, price: 1, unit: U.parseUnitPrice(b) },
+    ])
+    return h[1].unit === h[0].unit
+  }
+  assert.ok(run("9.2¢/oz", "9.19¢/oz"))
+  assert.ok(run("22.9¢/oz", "22.87¢/oz"))
+  assert.ok(run("$2.00/lb", "$1.99/lb"))
+  assert.ok(!run("$2.00/lb", "$1.43/lb"))
+  assert.ok(run("10¢/oz", "10.4¢/oz"))
+  assert.ok(!run("9.19¢/oz", "9.2¢/oz"))
+})

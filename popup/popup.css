@@ -115,7 +115,7 @@ main {
 }
 .main {
   display: grid;
-  grid-template-columns: 34px 1fr 100px 100px 104px 16px;
+  grid-template-columns: 34px 1fr 116px 116px 80px 16px;
   gap: 6px;
   align-items: center;
   padding: 3px 4px;
@@ -190,6 +190,45 @@ div.thumb {
 .x:hover:not(:disabled) {
   color: var(--up);
   background: none;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.x.mark:hover:not(:disabled),
+.x.mark.on {
+  color: var(--accent);
+}
+.row.marked {
+  box-shadow: inset 2px 0 var(--accent);
+}
+.delta.vs {
+  border-top: 1px dotted var(--line);
+}
+.warn {
+  font-size: 10.5px;
+  color: #e8b04b;
+}
+#markbar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 2px 4px;
+  border-block: 1px solid var(--accent);
+  background: var(--surface);
+  white-space: nowrap;
+}
+#markbar[hidden] {
+  display: none;
+}
+#markbar .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .detail {

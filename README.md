@@ -30,6 +30,14 @@ sorting uses, so `12c/oz` and `$1.92/lb` compare equal. Different kinds of unit 
 compared, so "Unit price" sorting groups by kind first; the **Any unit** filter narrows to one kind.
 Add a unit by adding a row to `UNITS`.
 
+When the page shows no unit price, one is worked out from the title and marked **⚠ from title**, meaning
+potentially unreliable. Titles with a quantifier (`6 pack 8 oz`, `12 x 12 fl oz`, `80 count`) are skipped, since the
+size may be per item or the total. A unit price that rounds to the previous snapshot's (to the places that one
+shows, ignoring trailing 0s) is shown as the previous one.
+
+The **Price** sort uses whichever of **Total** / **Per unit** is selected. **⚖** on a row compares every other item
+to that one (difference and %, total and per unit).
+
 ## Adding a site
 
 Create `adapters/<site>.js` and add it to `content_scripts[0].js` in `manifest.json` (before `content.js`, and add the

@@ -8,17 +8,49 @@ function el(tag, props = {}, ...kids) {
   return e
 }
 
-const state = {
+localStorage.view ??= JSON.stringify({
   q: "",
-  sort: (localStorage.sort ??= "recent"),
-  metric: (localStorage.metric ??= "price"),
   site: "all",
   dim: "all",
   limit: 100,
-  open: new Set(),
+  scroll: 0,
+  open: [],
+  mark: null,
+})
+// the separate "Unit price" sorts are now "Price" with "Per unit" selected
+if (localStorage.sort?.startsWith("unit-")) {
+  localStorage.sort = localStorage.sort.replace("unit-", "price-")
+  localStorage.metric = "unit"
+}
+
+const view = JSON.parse(localStorage.view)
+const state = {
+  ...view,
+  open: new Set(view.open),
+  sort: (localStorage.sort ??= "recent"),
+  metric: (localStorage.metric ??= "price"),
+}
+const saveView = () => {
+  const { q, site, dim, limit, scroll, open, mark } = state
+  localStorage.view = JSON.stringify({ q, site, dim, limit, scroll, open: [...open], mark })
 }
 let items = []
 let importing = false
+
+// ---------- units ----------
+// item.history with each unit resolved (page's own or from the title). Stored data is never changed.
+const historyCache = new WeakMap()
+function historyOf(item) {
+  let h = historyCache.get(item)
+  if (!h) {
+    h = U.resolveHistory(item.title, item.history)
+    historyCache.set(item, h)
+  }
+  return h
+}
+
+const warning = (u) =>
+  `Potentially unreliable: units taken from the title (${u.raw}).`
 
 // ---------- data ----------
 async function load() {
@@ -32,8 +64,9 @@ async function load() {
     "All sites",
     [...new Set(items.map((i) => i.site))].sort().map((s) => [s, s]),
   )
+  if (state.mark && !items.some((i) => i.id === state.mark)) state.mark = null // the marked item was deleted
   const dims = new Set(
-    items.map((i) => i.history.at(-1).unit?.dim).filter(Boolean),
+    items.map((i) => historyOf(i).at(-1).unit?.dim).filter(Boolean),
   )
   fillSelect(
     $("dim"),
@@ -71,7 +104,7 @@ chrome.storage.onChanged.addListener((_changes, area) => {
 
 // ---------- derived values ----------
 function derive(item) {
-  const h = item.history
+  const h = historyOf(item)
   const last = h.at(-1)
   const prev = h.length > 1 ? h.at(-2) : null
   return {
@@ -80,7 +113,7 @@ function derive(item) {
     prev,
     priceChange: prev ? U.change(prev.price, last.price) : null,
     unitChange:
-      prev?.unit && last.unit ?
+      prev?.unit && last.unit && prev.unit.dim === last.unit.dim ?
         U.change(prev.unit.base, last.unit.base, last.unit.size)
       : null,
   }
@@ -90,16 +123,17 @@ function derive(item) {
 function series(item, metric) {
   if (metric === "price")
     return item.history.map((p) => ({ t: p.t, v: p.price }))
-  const ref = [...item.history].reverse().find((p) => p.unit)
+  const history = historyOf(item)
+  const ref = [...history].reverse().find((p) => p.unit)
   if (!ref) return []
-  return item.history
-    .filter((p) => p.unit)
+  return history
+    .filter((p) => p.unit?.dim === ref.unit.dim)
     .map((p) => ({ t: p.t, v: p.unit.base * ref.unit.size }))
 }
 
 function formatters(item, metric) {
   if (metric === "price") return { fmtV: (v) => U.money(v, item.cur) }
-  const ref = [...item.history].reverse().find((p) => p.unit).unit
+  const ref = [...historyOf(item)].reverse().find((p) => p.unit).unit
   const suffix = `/${ref.qty === 1 ? "" : U.trim(ref.qty) + " "}${ref.unit}`
   return {
     fmtV: (v, short) =>
@@ -140,7 +174,7 @@ function visible() {
     if (state.site !== "all" && item.site !== state.site) return false
     if (
       state.dim !== "all" &&
-      item.history.at(-1).unit?.dim !== state.dim
+      historyOf(item).at(-1).unit?.dim !== state.dim
     )
       return false
     const hay = `${item.title} ${item.site} ${item.url}`.toLowerCase()
@@ -150,13 +184,16 @@ function visible() {
 
 const SORTS = {
   recent: (a, b) => b.item.lastSeen - a.item.lastSeen,
-  "price-asc": (a, b) => a.last.price - b.last.price,
-  "price-desc": (a, b) => b.last.price - a.last.price,
-  "unit-asc": (a, b) => byUnit(a, b, 1),
-  "unit-desc": (a, b) => byUnit(a, b, -1),
+  "price-asc": (a, b) => byPrice(a, b, 1),
+  "price-desc": (a, b) => byPrice(a, b, -1),
   drop: (a, b) => byChange(a, b, 1),
   rise: (a, b) => byChange(a, b, -1),
   name: (a, b) => a.item.title.localeCompare(b.item.title),
+}
+
+// "Price" means whichever of Total / Per unit is selected.
+function byPrice(a, b, dir) {
+  return state.metric === "unit" ? byUnit(a, b, dir) : dir * (a.last.price - b.last.price)
 }
 
 // Unit prices are only comparable within a dimension, so group weight / volume / count / … and sort inside each.
@@ -209,21 +246,64 @@ function chartFor(item, metric, opts) {
   })
 }
 
-function rowEl(d) {
+// this item vs the marked one: difference and % are relative to the marked item
+function vsEl(change, fmtAbs, unreliable) {
+  const e = deltaEl(change, fmtAbs)
+  e.classList.add("vs")
+  e.textContent = `vs ${change.dir === 0 ? "same" : e.textContent}${unreliable ? " ⚠" : ""}`
+  return e
+}
+
+const noVs = (text) => el("div", { className: "delta vs", textContent: `vs ${text}` })
+
+function priceVs(d, ref) {
+  if (d.item.cur !== ref.item.cur) return noVs("other currency")
+  return vsEl(U.change(ref.last.price, d.last.price), (v) => U.money(v, d.item.cur))
+}
+
+function unitVs(d, ref) {
+  const unit = d.last.unit
+  const other = ref.last.unit
+  if (!other) return noVs("mark has no unit")
+  if (d.item.cur !== ref.item.cur) return noVs("other currency")
+  if (unit.dim !== other.dim) return noVs(`can't: ${other.unit} ≠ ${unit.unit}`)
+  const suffix = `/${unit.qty === 1 ? "" : U.trim(unit.qty) + " "}${unit.unit}`
+  return vsEl(
+    U.change(other.base, unit.base, unit.size),
+    (v) => U.unitAmount(v, d.item.cur) + suffix,
+    unit.fromTitle || other.fromTitle,
+  )
+}
+
+// open in a background tab, so the popup stays open
+const openBehind = (url) => (e) => {
+  if (e.button > 1) return
+  e.preventDefault()
+  chrome.tabs.create({ url, active: false })
+}
+
+function rowEl(d, ref) {
   const { item, last } = d
   const isOpen = state.open.has(item.id)
   const unitCell =
     last.unit ?
       el(
         "div",
-        { className: "num", title: `seen as ${last.unit.raw}` },
+        {
+          className: "num",
+          title: last.unit.fromTitle ? warning(last.unit) : `seen as ${last.unit.raw}`,
+        },
         el("div", {
           className: "v",
           textContent: U.fmtUnit(last.unit, item.cur),
         }),
-        d.prev?.unit || !d.prev ?
+        d.unitChange || !d.prev ?
           deltaEl(d.unitChange, (v) => U.unitAmount(v, item.cur))
         : el("div", { className: "delta", textContent: "new" }),
+        ...(last.unit.fromTitle ?
+          [el("div", { className: "warn", textContent: "⚠ from title" })]
+        : []),
+        ...(ref && ref.item.id !== item.id ? [unitVs(d, ref)] : []),
       )
     : el(
         "div",
@@ -244,6 +324,27 @@ function rowEl(d) {
     chrome.storage.local.remove(item.id)
   }
 
+  const marked = state.mark === item.id
+  const mark = el("button", {
+    className: "x mark" + (marked ? " on" : ""),
+    title: marked ? "Stop comparing" : "Compare all items to this one",
+    textContent: "⚖",
+  })
+  mark.onclick = (e) => {
+    e.stopPropagation()
+    state.mark = marked ? null : item.id
+    render()
+  }
+
+  const link = el("a", {
+    className: "title",
+    href: item.url,
+    rel: "noreferrer",
+    title: item.title,
+    textContent: item.title,
+  })
+  link.onclick = link.onauxclick = openBehind(item.url)
+
   const main = el(
     "div",
     { className: "main" },
@@ -258,14 +359,7 @@ function rowEl(d) {
     el(
       "div",
       { className: "info" },
-      el("a", {
-        className: "title",
-        href: item.url,
-        target: "_blank",
-        rel: "noreferrer",
-        title: item.title,
-        textContent: item.title,
-      }),
+      link,
       el("div", {
         className: "meta",
         textContent: `${item.site} · ${item.history.length} snapshot${item.history.length === 1 ? "" : "s"} · seen ${ago(item.lastSeen)}`,
@@ -279,18 +373,19 @@ function rowEl(d) {
         textContent: U.money(last.price, item.cur),
       }),
       deltaEl(d.priceChange, (v) => U.money(v, item.cur)),
+      ...(ref && !marked ? [priceVs(d, ref)] : []),
     ),
     unitCell,
     el(
       "div",
       {},
       chartFor(item, state.metric, {
-        width: 104,
+        width: 80,
         height: 30,
         detailed: false,
       }),
     ),
-    remove,
+    el("div", { className: "actions" }, mark, remove),
   )
   main.onclick = (e) => {
     if (e.target.closest("a")) return
@@ -301,7 +396,7 @@ function rowEl(d) {
 
   const row = el(
     "div",
-    { className: "row" + (isOpen ? " open" : "") },
+    { className: "row" + (isOpen ? " open" : "") + (marked ? " marked" : "") },
     main,
   )
   if (isOpen) row.append(detailEl(item))
@@ -324,8 +419,11 @@ function detailEl(item) {
       textContent: `low ${U.money(Math.min(...prices), item.cur)} · high ${U.money(Math.max(...prices), item.cur)} · first seen ${new Date(item.firstSeen).toLocaleDateString()}`,
     }),
   )
-  if (item.history.some((p) => p.unit)) {
-    const ref = [...item.history].reverse().find((p) => p.unit).unit
+  const history = historyOf(item)
+  if (history.some((p) => p.unit)) {
+    const ref = [...history].reverse().find((p) => p.unit).unit
+    if (ref.fromTitle)
+      detail.append(el("div", { className: "warn", textContent: `⚠ ${warning(ref)}` }))
     detail.append(
       el("h4", {
         textContent: `Price per ${ref.qty === 1 ? "" : U.trim(ref.qty) + " "}${ref.unit}`,
@@ -345,11 +443,17 @@ function render() {
     b.classList.toggle("on", b.dataset.metric === state.metric)
   $("sort").value = state.sort
 
+  const markedItem = items.find((i) => i.id === state.mark)
+  const ref = markedItem ? derive(markedItem) : null
+  renderMarkBar(ref)
+
   const rows = visible().map(derive).sort(SORTS[state.sort])
   $("count").textContent =
     rows.length === items.length ?
       `${items.length} items`
     : `${rows.length} of ${items.length} items`
+
+  saveView()
 
   const list = $("list")
   if (!items.length) {
@@ -371,8 +475,8 @@ function render() {
     )
     return
   }
-  const scrollTop = list.scrollTop
-  list.replaceChildren(...rows.slice(0, state.limit).map(rowEl))
+  const scroll = state.scroll
+  list.replaceChildren(...rows.slice(0, state.limit).map((d) => rowEl(d, ref)))
   if (rows.length > state.limit) {
     const more = el("button", {
       textContent: `Show ${Math.min(100, rows.length - state.limit)} more of ${rows.length - state.limit} remaining`,
@@ -383,10 +487,34 @@ function render() {
     }
     list.append(more)
   }
-  list.scrollTop = scrollTop
+  list.scrollTop = scroll
+}
+
+// stays visible even when the marked item is filtered out or scrolled away
+function renderMarkBar(ref) {
+  const bar = $("markbar")
+  bar.hidden = !ref
+  if (!ref) return bar.replaceChildren()
+  const { item, last } = ref
+  const stop = el("button", { textContent: "Stop comparing" })
+  stop.onclick = () => {
+    state.mark = null
+    render()
+  }
+  const unit = last.unit ? ` · ${U.fmtUnit(last.unit, item.cur)}${last.unit.fromTitle ? " ⚠" : ""}` : " · no unit price"
+  bar.replaceChildren(
+    el("span", { className: "name", title: item.title, textContent: `⚖ ${item.title}` }),
+    el("span", { textContent: `${U.money(last.price, item.cur)}${unit}` }),
+    stop,
+  )
 }
 
 // ---------- controls ----------
+$("q").value = state.q
+$("list").onscroll = (e) => {
+  state.scroll = e.target.scrollTop
+  saveView()
+}
 $("q").oninput = (e) => {
   state.q = e.target.value
   state.limit = 100
